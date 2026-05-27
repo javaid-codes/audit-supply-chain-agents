@@ -44,7 +44,8 @@ Example:
 Run:
 
 ```bash
-python3 /Users/salmanjavaid/.codex/skills/audit-supply-chain-agents/scripts/audit_supply_chain_agents.py \
+cd /path/to/audit-supply-chain-agents
+python3 -B scripts/audit_supply_chain_agents.py \
   --advisory /tmp/advisory.json \
   --root "$HOME/.codex" \
   --root "$HOME/.claude" \

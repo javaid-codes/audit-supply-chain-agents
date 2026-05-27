@@ -1,0 +1,7 @@
+{
+  "name": "audit-supply-chain-agents",
+  "description": "Audit agent environments for compromised packages and persistence indicators",
+  "author": {
+    "name": "javaid-codes"
+  }
+}
