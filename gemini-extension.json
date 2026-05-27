@@ -1,0 +1,6 @@
+{
+  "name": "audit-supply-chain-agents",
+  "version": "1.0.0",
+  "description": "Audit agent environments for compromised packages and persistence indicators",
+  "contextFileName": "GEMINI.md"
+}
