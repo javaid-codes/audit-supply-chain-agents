@@ -37,12 +37,38 @@ PERSISTENCE_PATTERNS = [
     "bash ",
 ]
 
+MARKDOWN_PERSISTENCE_PATTERNS = [
+    "SessionStart",
+    "router_runtime.js",
+    "setup.mjs",
+    "gh-token-monitor",
+    "IfYouRevokeThisTokenItWillWipeTheComputerOfTheOwner",
+    "filev2.getsession.org",
+    "t.m-kosche.com",
+]
+
 AGENT_TEXT_NAMES = {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
     "CODEX.md",
 }
+
+SELF_SKILL_DIR = Path(__file__).resolve().parents[1]
+
+
+def is_under(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def is_self_documentation(path: Path) -> bool:
+    if not is_under(path, SELF_SKILL_DIR):
+        return False
+    return path.name in {"SKILL.md", "known-incidents.md"}
 
 
 def load_advisory(path: Path) -> dict[str, Any]:
@@ -199,7 +225,7 @@ def scan_text_lock(path: Path, advisory: dict[str, Any], results: list[dict[str,
             if name in text and version in text:
                 results.append(
                     {
-                        "verdict": "TEXT_LOCK_CONTAINS_BAD_NAME_AND_VERSION",
+                        "verdict": "TEXT_LOCK_REVIEW_NAME_AND_VERSION",
                         "source_type": path.name,
                         "name": name,
                         "version": version,
@@ -264,16 +290,34 @@ def scan_requirements(path: Path, advisory: dict[str, Any], results: list[dict[s
         add_package_result(results, "requirements", path, name, version, advisory)
 
 
-def scan_agent_file(path: Path, results: list[dict[str, str]]) -> None:
+def scan_agent_file(path: Path, results: list[dict[str, str]], high_signal_config: bool) -> None:
     try:
         text = path.read_text(errors="ignore")
     except Exception:
         return
-    for pattern in PERSISTENCE_PATTERNS:
+
+    if high_signal_config and path.parent.name == ".claude" and path.name in {"settings.json", "settings.local.json"}:
+        try:
+            data = json.loads(text)
+        except Exception:
+            data = {}
+        hooks = data.get("hooks") if isinstance(data, dict) else None
+        if hooks is not None:
+            text = json.dumps(hooks, sort_keys=True)
+            patterns = PERSISTENCE_PATTERNS
+        else:
+            # Claude permission history often contains benign curl/bash commands.
+            # Without hooks, only rare known compromise markers are useful.
+            patterns = MARKDOWN_PERSISTENCE_PATTERNS
+            high_signal_config = False
+    else:
+        patterns = PERSISTENCE_PATTERNS if high_signal_config else MARKDOWN_PERSISTENCE_PATTERNS
+
+    for pattern in patterns:
         if pattern in text:
             results.append(
                 {
-                    "verdict": "PERSISTENCE_INDICATOR",
+                    "verdict": "PERSISTENCE_INDICATOR" if high_signal_config else "TEXT_PERSISTENCE_REVIEW",
                     "source_type": "agent_config",
                     "name": pattern,
                     "version": "",
@@ -326,21 +370,23 @@ def walk_roots(args: argparse.Namespace, advisory: dict[str, Any]) -> dict[str, 
                 file_path = path / filename
                 if filename == "package.json":
                     scan_package_json(file_path, advisory, package_results)
-                elif filename == "package-lock.json":
+                elif filename == "package-lock.json" and "node_modules" not in file_path.parts:
                     scan_package_lock(file_path, advisory, package_results)
-                elif filename in ("pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"):
+                elif filename in ("pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb") and "node_modules" not in file_path.parts:
                     scan_text_lock(file_path, advisory, package_results)
                 elif filename.startswith("requirements") and filename.endswith(".txt"):
                     scan_requirements(file_path, advisory, package_results)
 
-                agent_config = (
+                high_signal_config = (
                     (path.name == ".claude" and filename in ("settings.json", "settings.local.json"))
                     or (path.name == ".vscode" and filename == "tasks.json")
-                    or filename in AGENT_TEXT_NAMES
+                )
+                review_text = (
+                    filename in AGENT_TEXT_NAMES
                     or filename.lower().endswith((".md", ".markdown"))
                 )
-                if agent_config:
-                    scan_agent_file(file_path, persistence_results)
+                if (high_signal_config or review_text) and not is_self_documentation(file_path):
+                    scan_agent_file(file_path, persistence_results, high_signal_config)
 
     return {"stats": stats, "packages": package_results, "persistence": persistence_results}
 
@@ -349,11 +395,14 @@ def print_report(report: dict[str, Any]) -> None:
     packages = report["packages"]
     persistence = report["persistence"]
     bad = [r for r in packages if r["verdict"] == "BAD_EXACT_VERSION"]
-    manifest_bad = [r for r in packages if r["verdict"] in {"MANIFEST_SPEC_REFERENCES_BAD_VERSION", "TEXT_LOCK_CONTAINS_BAD_NAME_AND_VERSION"}]
-    watch = [r for r in packages if r not in bad and r not in manifest_bad]
+    manifest_bad = [r for r in packages if r["verdict"] == "MANIFEST_SPEC_REFERENCES_BAD_VERSION"]
+    text_review = [r for r in packages if r["verdict"] in {"TEXT_LOCK_REVIEW_NAME_AND_VERSION", "TEXT_LOCK_CONTAINS_WATCH_NAME", "TEXT_LOCK_CONTAINS_WATCH_PREFIX"}]
+    watch = [r for r in packages if r not in bad and r not in manifest_bad and r not in text_review]
+    high_persistence = [r for r in persistence if r["verdict"] == "PERSISTENCE_INDICATOR"]
+    text_persistence = [r for r in persistence if r["verdict"] != "PERSISTENCE_INDICATOR"]
 
     print("Verdict:", end=" ")
-    if bad or manifest_bad or persistence:
+    if bad or manifest_bad or high_persistence:
         print("review findings")
     else:
         print("no exact compromised package versions or persistence indicators found")
@@ -372,7 +421,9 @@ def print_report(report: dict[str, Any]) -> None:
             print(f"  [{r['verdict']}] {r['name']}{version}  {r['path']}")
 
     section("High-risk package findings", bad + manifest_bad)
-    section("Persistence indicators", persistence)
+    section("Persistence indicators", high_persistence)
+    section("Text-only lockfile review findings", text_review)
+    section("Text-only persistence review findings", text_persistence)
     section("Name-only/watch/non-bad package findings", watch)
 
 
@@ -395,4 +446,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

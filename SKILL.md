@@ -59,6 +59,7 @@ Add project roots such as `~/Local Data` only when the user wants a broader mach
    - Treat `.claude/settings*.json` with `hooks`, especially `SessionStart`, as high signal.
    - Treat `.vscode/tasks.json` tasks that run unknown `node`, `bun`, `bash`, `curl`, remote scripts, `setup.mjs`, or `router_runtime.js` on folder open as high signal.
    - Hunt for: `gh-token-monitor`, `IfYouRevokeThisTokenItWillWipeTheComputerOfTheOwner`, `router_runtime.js`, `setup.mjs`, `filev2.getsession.org`, `t.m-kosche.com`, unexpected `SessionStart` hooks, unexpected commits/messages such as `chore: update dependencies` when cited by the advisory.
+   - Treat matches inside markdown documentation or bundled dependency example lockfiles as review-only until an installed package metadata file or active agent config confirms the finding.
 
 5. Report with exactness.
    - Lead with `BAD_EXACT_VERSION` findings if any.
@@ -73,7 +74,8 @@ Use a concise security-audit format:
 
 - `Verdict`: clear status such as "No exact compromised versions found" or "Compromised package present".
 - `High-risk findings`: exact package/version or suspicious persistence file paths.
-- `Name-only/watch findings`: package names present at non-bad versions or ecosystem-only matches.
+- `Text-only review findings`: lockfile/documentation mentions that need confirmation.
+- `Name-only/watch findings`: installed package names present at non-bad versions or ecosystem-only matches.
 - `Coverage`: roots scanned, venv/node_modules counts, skipped paths.
 - `Sources`: links to advisories used.
 - `Next actions`: only when findings or meaningful uncertainty remain.

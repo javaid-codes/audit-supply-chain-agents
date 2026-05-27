@@ -15,7 +15,7 @@ ROOT_ARGS=()
 if [[ -n "${AUDIT_ROOTS:-}" ]]; then
   IFS=':' read -rA ROOT_LIST <<< "$AUDIT_ROOTS"
 else
-  ROOT_LIST=("$HOME/.codex" "$HOME/.claude" "$HOME/.gemini" "$HOME")
+  ROOT_LIST=("$HOME")
 fi
 
 for root in "${ROOT_LIST[@]}"; do
