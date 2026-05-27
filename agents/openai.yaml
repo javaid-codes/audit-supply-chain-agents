@@ -1,0 +1,3 @@
+display_name: Audit Supply Chain Agents
+short_description: Audit agent environments for compromised packages.
+default_prompt: Audit this machine or project for packages named in recent software supply-chain attacks. Check Codex, Claude, Gemini, dependency manifests, lockfiles, installed node_modules, Python venv metadata, and AI-agent persistence indicators, then report exact risky versions and benign name-only matches.

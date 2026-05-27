@@ -1,0 +1,21 @@
+name: Twice Weekly Supply Chain Audit
+
+on:
+  schedule:
+    - cron: "0 5 * * 1,4"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run audit
+        run: |
+          python3 -B scripts/audit_supply_chain_agents.py \
+            --advisory references/known-advisory.json \
+            --root . \
+            --include-installed
